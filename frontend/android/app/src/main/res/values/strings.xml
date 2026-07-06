@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TravelShield</string>
+    <string name="title_activity_main">TravelShield</string>
+    <string name="package_name">com.travelshield.app</string>
+    <string name="custom_url_scheme">com.travelshield.app</string>
+</resources>
