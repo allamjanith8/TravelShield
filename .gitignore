@@ -17,3 +17,6 @@ backend/prisma/dev.db-journal
 *report.json
 backend/automated_test/report.json
 
+# Local Test Results
+Test Results/
+

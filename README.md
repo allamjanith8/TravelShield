@@ -123,6 +123,88 @@ docker compose up --build
 
 **DevOps:** Docker, Docker Compose, Vercel (frontend), Railway/Render (backend)
 
+## Testing & CI/CD Reports
+
+TravelShield features a comprehensive test suite covering four testing modalities. Reports are generated in Excel and HTML formats, uploaded as build artifacts, and published to GitHub Pages.
+
+### 1. Test Suite Modalities
+- **Appium Mobile E2E Tests:** Validates 310 E2E cases (Splash, Onboarding, Authentication, Dashboard, Interactive Map, SOS holding countdown, Travel AI chat, digital ID verification, settings, theme switching, and network resilience). Saves Excel reports, HTML dashboards, logs, and screenshots.
+- **Selenium Web E2E Tests:** Performs 300+ test cases verifying responsiveness, viewport boundaries, login validation, SQL injection/XSS sanitization, and server error handling.
+- **DAST Security Scan:** Runs automated vulnerability checks (RBAC validation, IDOR resistance, rate-limiting, and input sanitization audits) yielding detailed JSON and Excel sheets.
+- **Performance Load Tests:** Simulates concurrent users accessing backend services to capture average, median, p95, and p99 response times.
+
+### 2. Reports Folder Structure (Local Output)
+When tests run, results are collected under the project root:
+```
+Test Results/
+├── Excel/
+│   └── Automation_Test_Report.xlsx      # Detailed Appium test spreadsheet
+├── HTML/
+│   └── execution-report.html            # Interactive E2E web dashboard
+├── Screenshots/
+│   └── TS-MOB-XXX_failure.png           # Automated screenshots on error
+├── Logs/
+│   └── execution-log.txt                # Full text console log of the test run
+└── Summary/
+    └── summary.md                       # Markdown summary for GHA display
+```
+
+### 3. Setup & Execution Instructions
+
+#### Running Appium Tests Locally
+1. Ensure Appium is installed:
+   ```bash
+   npm install -g appium
+   appium driver install uiautomator2
+   ```
+2. Navigate to the Appium folder and install dependencies:
+   ```bash
+   cd frontend/appium-tests
+   npm install
+   ```
+3. Run the test runner (runs in simulation mode if no active emulator is detected, or runs E2E if Emulator + Appium are up):
+   ```bash
+   npm test
+   ```
+
+#### Running Selenium Tests Locally
+1. Ensure Chrome or Edge is installed.
+2. Install dependencies:
+   ```bash
+   cd frontend/selenium-tests
+   npm install
+   ```
+3. Run tests:
+   ```bash
+   npm test
+   ```
+
+#### Running DAST & Load Tests Locally
+1. Ensure the backend server is running (`npm run dev` inside `backend`).
+2. Run DAST:
+   ```bash
+   cd backend
+   node automated_test/dast-runner.js
+   ```
+3. Run Load tests:
+   ```bash
+   cd backend
+   node automated_test/load-test-runner.js
+   ```
+
+### 4. GitHub Actions CI/CD Pipeline
+Every push to `main` executes `.github/workflows/testing-and-reports.yml` consisting of:
+- **`appium-testing`**: Runs E2E tests, builds HTML/Excel/Logs/Summary reports, uploads artifacts, and publishes the HTML pages.
+- **`selenium-testing`**: Executes web tests and uploads `Selenium-Test-Report` artifact.
+- **`dast-security-scan`**: Injects SQLite seed data, starts the Node server, scans endpoints, and uploads reports.
+- **`performance-load-testing`**: Checks concurrent load response, generating benchmark statistics.
+
+### 5. GitHub Pages Deployment
+HTML reports are automatically restructured and published to the `gh-pages` branch.
+- **Live HTML Dashboard URL:** `https://<github-username>.github.io/<repository-name>/reports/latest/execution-report.html`
+- **History Logs URL:** `https://<github-username>.github.io/<repository-name>/reports/history/build-<build-number>/`
+
 ## License
 
 MIT
+

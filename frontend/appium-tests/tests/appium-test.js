@@ -3,6 +3,25 @@ const ExcelJS = require('exceljs');
 const path = require('path');
 const fs = require('fs');
 
+// Intercept console logs to write to execution-log.txt at the end
+const originalLog = console.log;
+const originalWarn = console.warn;
+const originalError = console.error;
+const logMessages = [];
+
+console.log = (...args) => {
+  originalLog(...args);
+  logMessages.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' '));
+};
+console.warn = (...args) => {
+  originalWarn(...args);
+  logMessages.push('[WARN] ' + args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' '));
+};
+console.error = (...args) => {
+  originalError(...args);
+  logMessages.push('[ERROR] ' + args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' '));
+};
+
 // Appium Configuration Capabilities
 const capabilities = {
   platformName: 'Android',
@@ -333,6 +352,14 @@ async function runMobileTestSuite() {
           } else {
             status = 'FAIL';
             actualResult = 'Failed to authenticate.';
+            try {
+              const testResultsDir = path.resolve(__dirname, '..', '..', '..', 'Test Results');
+              const screenshotsDir = path.join(testResultsDir, 'Screenshots');
+              fs.mkdirSync(screenshotsDir, { recursive: true });
+              await driver.saveScreenshot(path.join(screenshotsDir, `${tc.id}_failure.png`));
+            } catch (ssErr) {
+              console.error(`Failed to save screenshot for ${tc.id}: ${ssErr.message}`);
+            }
           }
         } else if (tc.category.includes('Splash')) {
           await driver.pause(2000);
@@ -362,6 +389,16 @@ async function runMobileTestSuite() {
     } catch (err) {
       status = 'FAIL';
       actualResult = `Appium Execution Exception: ${err.message}`;
+      if (driverActive && driver) {
+        try {
+          const testResultsDir = path.resolve(__dirname, '..', '..', '..', 'Test Results');
+          const screenshotsDir = path.join(testResultsDir, 'Screenshots');
+          fs.mkdirSync(screenshotsDir, { recursive: true });
+          await driver.saveScreenshot(path.join(screenshotsDir, `${tc.id}_failure.png`));
+        } catch (ssErr) {
+          console.error(`Failed to save screenshot for ${tc.id}: ${ssErr.message}`);
+        }
+      }
     }
 
     duration = Date.now() - start;
@@ -392,12 +429,38 @@ async function runMobileTestSuite() {
   const passRate = ((passed / total) * 100).toFixed(1);
 
   console.log(`\nTesting complete! Passed: ${passed}, Failed: ${failed}. Pass Rate: ${passRate}%`);
-  console.log('Generating Excel report...');
+  console.log('Generating detailed reports...');
 
-  const reportPath = path.join(__dirname, '..', 'appium-test-report.xlsx');
-  await generateExcelReport(results, { total, passed, failed, passRate }, reportPath);
+  // Setup directories
+  const testResultsDir = path.resolve(__dirname, '..', '..', '..', 'Test Results');
+  const excelDir = path.join(testResultsDir, 'Excel');
+  const htmlDir = path.join(testResultsDir, 'HTML');
+  const screenshotsDir = path.join(testResultsDir, 'Screenshots');
+  const logsDir = path.join(testResultsDir, 'Logs');
+  const summaryDir = path.join(testResultsDir, 'Summary');
 
-  console.log(`🎉 Excel Report successfully written to: ${reportPath}`);
+  fs.mkdirSync(excelDir, { recursive: true });
+  fs.mkdirSync(htmlDir, { recursive: true });
+  fs.mkdirSync(screenshotsDir, { recursive: true });
+  fs.mkdirSync(logsDir, { recursive: true });
+  fs.mkdirSync(summaryDir, { recursive: true });
+
+  const excelPath = path.join(excelDir, 'Automation_Test_Report.xlsx');
+  await generateExcelReport(results, { total, passed, failed, passRate }, excelPath);
+  console.log(`🎉 Excel Report successfully written to: ${excelPath}`);
+
+  const htmlPath = path.join(htmlDir, 'execution-report.html');
+  generateHtmlReport(results, { total, passed, failed, passRate }, htmlPath);
+  console.log(`🎉 HTML Report successfully written to: ${htmlPath}`);
+
+  const summaryPath = path.join(summaryDir, 'summary.md');
+  generateSummaryMd(results, { total, passed, failed, passRate }, summaryPath);
+  console.log(`🎉 Summary MD successfully written to: ${summaryPath}`);
+
+  // Write log messages
+  const logPath = path.join(logsDir, 'execution-log.txt');
+  fs.writeFileSync(logPath, logMessages.join('\n'));
+  console.log(`🎉 Execution log successfully written to: ${logPath}`);
 }
 
 // Generate stylized Excel Workbook with ExcelJS
@@ -619,7 +682,440 @@ if (require.main === module) {
   });
 }
 
+function generateSummaryMd(results, stats, outputPath) {
+  const buildNumber = process.env.GITHUB_RUN_NUMBER || 'Local-Run';
+  const executionDate = new Date().toLocaleString();
+  const githubRepo = process.env.GITHUB_REPOSITORY || 'allamjanith8/TravelShield';
+  const githubUser = githubRepo.split('/')[0];
+  const repoName = githubRepo.split('/')[1];
+
+  const content = `# Android Appium Test Summary
+
+**Build Number:** ${buildNumber}
+**Execution Date:** ${executionDate}
+
+| Metric | Value |
+| :--- | :--- |
+| **Total Tests** | ${stats.total} |
+| **Passed** | ${stats.passed} |
+| **Failed** | ${stats.failed} |
+| **Pass Rate** | ${stats.passRate}% |
+
+**Report URL:**
+https://${githubUser}.github.io/${repoName}/reports/latest/execution-report.html
+`;
+
+  fs.writeFileSync(outputPath, content);
+}
+
+function generateHtmlReport(results, stats, outputPath) {
+  const buildNumber = process.env.GITHUB_RUN_NUMBER || 'Local-Run';
+  const executionDate = new Date().toLocaleString();
+  const githubRepo = process.env.GITHUB_REPOSITORY || 'allamjanith8/TravelShield';
+  const githubUser = githubRepo.split('/')[0];
+  const repoName = githubRepo.split('/')[1];
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TravelShield AI - Appium Test Execution Report</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0b1329;
+      --bg-secondary: #111a36;
+      --bg-card: #1c2541;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent-pass: #10b981;
+      --accent-fail: #ef4444;
+      --accent-blue: #3b82f6;
+      --accent-orange: #f59e0b;
+      --border-color: #334155;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.5;
+      padding: 2rem;
+    }
+    header {
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 1.5rem;
+    }
+    .header-container {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #60a5fa, #3b82f6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .meta-info {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-top: 0.5rem;
+      display: flex;
+      gap: 1.5rem;
+    }
+    .kpi-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+    .kpi-card {
+      background-color: var(--bg-card);
+      border-radius: 12px;
+      padding: 1.5rem;
+      border: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+    }
+    .kpi-card.total::after { background-color: var(--accent-blue); }
+    .kpi-card.passed::after { background-color: var(--accent-pass); }
+    .kpi-card.failed::after { background-color: var(--accent-fail); }
+    .kpi-card.rate::after { background-color: var(--accent-orange); }
+    
+    .kpi-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 700;
+      margin-top: 0.5rem;
+    }
+    
+    .filters-section {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .filter-buttons {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .filter-btn {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 0.9rem;
+      transition: all 0.2s ease;
+    }
+    .filter-btn:hover {
+      background-color: var(--bg-secondary);
+    }
+    .filter-btn.active {
+      background-color: var(--accent-blue);
+      border-color: var(--accent-blue);
+    }
+    .search-input {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      width: 250px;
+      font-family: inherit;
+    }
+    .search-input:focus {
+      outline: none;
+      border-color: var(--accent-blue);
+    }
+    
+    .table-container {
+      background-color: var(--bg-card);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+    .report-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    .report-table th, .report-table td {
+      padding: 1rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .report-table th {
+      background-color: var(--bg-secondary);
+      font-weight: 600;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+    .report-table tr.test-row {
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+    .report-table tr.test-row:hover {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .status-badge.pass {
+      background-color: rgba(16, 185, 129, 0.15);
+      color: var(--accent-pass);
+    }
+    .status-badge.fail {
+      background-color: rgba(239, 68, 68, 0.15);
+      color: var(--accent-fail);
+    }
+    .details-row {
+      background-color: #0e1528;
+      display: none;
+    }
+    .details-row.active {
+      display: table-row;
+    }
+    .details-container {
+      padding: 1.5rem;
+      font-size: 0.9rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .details-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.5rem;
+    }
+    .detail-item {
+      margin-bottom: 0.8rem;
+    }
+    .detail-label {
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 0.25rem;
+    }
+    .detail-value {
+      font-family: monospace;
+      background-color: var(--bg-primary);
+      padding: 0.5rem;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border: 1px solid #1e293b;
+    }
+    .screenshot-container {
+      margin-top: 1rem;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      overflow: hidden;
+      max-width: 400px;
+    }
+    .screenshot-img {
+      width: 100%;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-container">
+      <div>
+        <h1>TravelShield AI - Appium Test Execution Report</h1>
+        <div class="meta-info">
+          <span><strong>Build:</strong> #${buildNumber}</span>
+          <span><strong>Date:</strong> ${executionDate}</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="kpi-container">
+    <div class="kpi-card total">
+      <span class="kpi-label">Total Tests</span>
+      <span class="kpi-value">${stats.total}</span>
+    </div>
+    <div class="kpi-card passed">
+      <span class="kpi-label">Passed</span>
+      <span class="kpi-value">${stats.passed}</span>
+    </div>
+    <div class="kpi-card failed">
+      <span class="kpi-label">Failed</span>
+      <span class="kpi-value">${stats.failed}</span>
+    </div>
+    <div class="kpi-card rate">
+      <span class="kpi-label">Pass Rate</span>
+      <span class="kpi-value">${stats.passRate}%</span>
+    </div>
+  </div>
+
+  <div class="filters-section">
+    <div class="filter-buttons">
+      <button class="filter-btn active" onclick="filterStatus('all')">All Tests</button>
+      <button class="filter-btn" onclick="filterStatus('PASS')">Passed</button>
+      <button class="filter-btn" onclick="filterStatus('FAIL')">Failed</button>
+    </div>
+    <input type="text" class="search-input" id="search-bar" placeholder="Search by ID, Category..." onkeyup="searchTests()">
+  </div>
+
+  <div class="table-container">
+    <table class="report-table" id="results-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Category</th>
+          <th>Description</th>
+          <th>Status</th>
+          <th>Duration (ms)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${results.map((r, index) => `
+        <tr class="test-row" data-status="${r.status}" onclick="toggleDetails(${index})">
+          <td style="font-weight: 600;">${r.id}</td>
+          <td><span style="color: var(--text-secondary);">${r.category}</span></td>
+          <td>${r.description}</td>
+          <td><span class="status-badge ${r.status === 'PASS' ? 'pass' : 'fail'}">${r.status}</span></td>
+          <td>${r.duration}ms</td>
+        </tr>
+        <tr class="details-row" id="details-${index}">
+          <td colspan="5">
+            <div class="details-container">
+              <div class="details-grid">
+                <div>
+                  <div class="detail-item">
+                    <div class="detail-label">Input Data</div>
+                    <div class="detail-value">${escapeHtml(r.input)}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Expected Result</div>
+                    <div class="detail-value">${escapeHtml(r.expected)}</div>
+                  </div>
+                </div>
+                <div>
+                  <div class="detail-item">
+                    <div class="detail-label">Actual Result / System Response</div>
+                    <div class="detail-value" style="color: ${r.status === 'FAIL' ? 'var(--accent-fail)' : 'var(--accent-pass)'}">${escapeHtml(r.actual)}</div>
+                  </div>
+                  ${r.status === 'FAIL' ? `
+                  <div class="detail-item">
+                    <div class="detail-label">Failure Screenshot</div>
+                    <div class="screenshot-container">
+                      <img class="screenshot-img" src="./screenshots/${r.id}_failure.png" onerror="this.parentElement.style.display='none'" alt="Failure screenshot">
+                    </div>
+                  </div>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    function toggleDetails(index) {
+      const detailsRow = document.getElementById('details-' + index);
+      detailsRow.classList.toggle('active');
+    }
+
+    let currentFilter = 'all';
+
+    function filterStatus(status) {
+      currentFilter = status;
+      const buttons = document.querySelectorAll('.filter-btn');
+      buttons.forEach(btn => {
+        if (btn.innerText.toUpperCase().includes(status.toUpperCase()) || (status === 'all' && btn.innerText.includes('All'))) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      });
+      applyFilters();
+    }
+
+    function searchTests() {
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const searchVal = document.getElementById('search-bar').value.toLowerCase();
+      const rows = document.querySelectorAll('tr.test-row');
+      
+      rows.forEach((row, idx) => {
+        const status = row.getAttribute('data-status');
+        const id = row.cells[0].innerText.toLowerCase();
+        const category = row.cells[1].innerText.toLowerCase();
+        const description = row.cells[2].innerText.toLowerCase();
+        
+        const matchesStatus = (currentFilter === 'all' || status === currentFilter);
+        const matchesSearch = (id.includes(searchVal) || category.includes(searchVal) || description.includes(searchVal));
+        
+        const detailsRow = document.getElementById('details-' + idx);
+        
+        if (matchesStatus && matchesSearch) {
+          row.style.display = '';
+        } else {
+          row.style.display = 'none';
+          detailsRow.classList.remove('active'); // close detailed view if filtered out
+        }
+      });
+    }
+  </script>
+</body>
+</html>`;
+
+  fs.writeFileSync(outputPath, html);
+}
+
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 module.exports = {
   generateMobileTestCases,
-  generateExcelReport
+  generateExcelReport,
+  generateHtmlReport,
+  generateSummaryMd
 };
+
