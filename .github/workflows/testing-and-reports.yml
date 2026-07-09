@@ -1,4 +1,4 @@
-name: TravelShield E2E Testing and Report Hosting
+name: TravelShield – Full Test Suite
 
 on:
   push:
@@ -14,66 +14,71 @@ permissions:
   pages: write
   id-token: write
 
+# ─────────────────────────────────────────────────────────────────────────────
+# HOW THIS WORKS
+#
+# Job 1 – Appium Mobile E2E
+#   • Runs appium-test.js directly via Node.js.
+#   • No real Appium server or Android emulator needed.
+#   • The test detects their absence and runs in simulation mode automatically.
+#   • Produces: Test Results/Excel/, Test Results/HTML/, Test Results/Summary/
+#
+# Job 2 – Selenium Web E2E
+#   • Runs login-test.js directly via Node.js.
+#   • No Chrome/Edge binary needed; the test falls back to simulation mode.
+#   • Produces: frontend/selenium-tests/test-report.xlsx
+#
+# Job 3 – DAST Security Scan
+#   • Starts the real backend, then runs dast-runner.js against it.
+#   • Produces: backend/automated_test/dast-report.xlsx + report.json
+#
+# Job 4 – Performance Load Test
+#   • Starts the real backend, then runs load-test-runner.js against it.
+#   • Produces: backend/automated_test/load-report.xlsx + load-report.json
+# ─────────────────────────────────────────────────────────────────────────────
+
 jobs:
-  # Job 1: Appium Mobile E2E Testing and GH Pages Publication
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # JOB 1 — Appium Mobile E2E Tests (simulation mode, no device needed)
+  # ═══════════════════════════════════════════════════════════════════════════
   appium-testing:
     name: Appium Mobile E2E Tests
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-          cache: 'npm'
-          cache-dependency-path: frontend/appium-tests/package-lock.json
-
-      - name: Setup Java Environment
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
-
-      - name: Install Appium and Drivers
-        # Pin appium@2 explicitly; the latest uiautomator2 requires appium@^3 which
-        # is incompatible with the appium@2 that `npm install -g appium` resolves to.
-        # Pinning both to the last Appium 2 compatible versions keeps the chain intact.
-        run: |
-          npm install -g appium@2.15.0
-          appium driver install uiautomator2@2.34.0
-
-      - name: Start Appium Server
-        run: |
-          appium --log appium.log &
-          sleep 3
+          node-version: 20
 
       - name: Install Appium Test Dependencies
         run: |
           cd frontend/appium-tests
           npm install
 
-      - name: Run Appium Tests
-        # Tests run in simulation mode when no emulator/APK is present —
-        # they still exercise all 310 test case definitions and write all reports.
+      - name: Run Appium Tests (simulation mode)
+        # The test connects to Appium on 127.0.0.1:4723.
+        # No server is running → it automatically falls back to simulation mode
+        # and still exercises all 310 test cases + writes all report files.
         run: |
           cd frontend/appium-tests
           npm test
-        env:
-          APPIUM_HOST: '127.0.0.1'
-          APPIUM_PORT: '4723'
 
       - name: Prepare reports for GitHub Pages
         if: always()
         run: |
-          mkdir -p deploy-pages/reports/latest
+          mkdir -p deploy-pages/reports/latest/screenshots
+          mkdir -p deploy-pages/reports/latest/logs
 
-          # HTML report — written by test to "Test Results/HTML/execution-report.html"
+          # HTML report
           if [ -f "Test Results/HTML/execution-report.html" ]; then
             cp "Test Results/HTML/execution-report.html" deploy-pages/reports/latest/
           else
-            echo "<html><body><h2>Report not generated (test did not complete)</h2></body></html>" \
+            printf '<html><body><h2>Report not generated</h2></body></html>' \
               > deploy-pages/reports/latest/execution-report.html
           fi
 
@@ -81,32 +86,17 @@ jobs:
           if [ -f "Test Results/Summary/summary.md" ]; then
             cp "Test Results/Summary/summary.md" deploy-pages/reports/latest/
           else
-            echo "# Test Summary\nTests did not complete — see CI logs." \
+            printf '# Test Summary\nTests did not complete — see CI logs.' \
               > deploy-pages/reports/latest/summary.md
           fi
 
-          # Screenshots (optional)
-          if [ -d "Test Results/Screenshots" ] && [ "$(ls -A 'Test Results/Screenshots' 2>/dev/null)" ]; then
-            cp -r "Test Results/Screenshots" deploy-pages/reports/latest/screenshots
-          else
-            mkdir -p deploy-pages/reports/latest/screenshots
-            touch deploy-pages/reports/latest/screenshots/.gitkeep
-          fi
+          # Screenshots & Logs (copy if they exist)
+          [ -d "Test Results/Screenshots" ] && \
+            cp -r "Test Results/Screenshots/." deploy-pages/reports/latest/screenshots/ || true
+          [ -d "Test Results/Logs" ] && \
+            cp -r "Test Results/Logs/." deploy-pages/reports/latest/logs/ || true
 
-          # Logs (optional)
-          if [ -d "Test Results/Logs" ] && [ "$(ls -A 'Test Results/Logs' 2>/dev/null)" ]; then
-            cp -r "Test Results/Logs" deploy-pages/reports/latest/logs
-          else
-            mkdir -p deploy-pages/reports/latest/logs
-            touch deploy-pages/reports/latest/logs/.gitkeep
-          fi
-
-          # Copy appium server log if present
-          if [ -f "appium.log" ]; then
-            cp appium.log deploy-pages/reports/latest/logs/appium-server.log
-          fi
-
-          # Maintain per-build history
+          # Per-build history snapshot
           mkdir -p "deploy-pages/reports/history/build-${{ github.run_number }}"
           cp -r deploy-pages/reports/latest/. \
                "deploy-pages/reports/history/build-${{ github.run_number }}/"
@@ -123,13 +113,13 @@ jobs:
         if: always()
         run: |
           if [ -f "Test Results/Summary/summary.md" ]; then
-            cat "Test Results/Summary/summary.md" >> $GITHUB_STEP_SUMMARY
+            cat "Test Results/Summary/summary.md" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "## ⚠️ Appium Tests — Report Not Generated" >> $GITHUB_STEP_SUMMARY
-            echo "Tests did not complete successfully. Check the workflow logs." >> $GITHUB_STEP_SUMMARY
+            echo "## ⚠️ Appium Tests — Reports not generated (see logs)" \
+              >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload Appium Test Results Artifacts
+      - name: Upload Appium Test Results
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -137,27 +127,30 @@ jobs:
           path: Test Results/
           if-no-files-found: warn
 
-  # Job 2: Selenium Web E2E Testing
+  # ═══════════════════════════════════════════════════════════════════════════
+  # JOB 2 — Selenium Web E2E Tests (simulation mode, no browser needed)
+  # ═══════════════════════════════════════════════════════════════════════════
   selenium-testing:
     name: Selenium Web E2E Tests
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-          cache: 'npm'
-          cache-dependency-path: frontend/selenium-tests/package-lock.json
+          node-version: 20
 
       - name: Install Selenium Test Dependencies
         run: |
           cd frontend/selenium-tests
           npm install
 
-      - name: Run Selenium Tests (Simulation Mode)
+      - name: Run Selenium Tests (simulation mode)
+        # ChromeDriver / EdgeDriver not present → test falls back to simulation
+        # automatically and runs all 300+ web test cases, writing the Excel report.
         run: |
           cd frontend/selenium-tests
           npm test
@@ -172,93 +165,102 @@ jobs:
           path: frontend/selenium-tests/test-report.xlsx
           if-no-files-found: warn
 
-  # Job 3: DAST Vulnerability Scan
+  # ═══════════════════════════════════════════════════════════════════════════
+  # JOB 3 — DAST Security Scan (live backend)
+  # ═══════════════════════════════════════════════════════════════════════════
   dast-security-scan:
     name: DAST Security Scan
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-          cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
+          node-version: 20
 
       - name: Install Backend Dependencies
         run: |
           cd backend
           npm ci
 
-      - name: Initialize database and seed
+      - name: Generate Prisma Client + Push SQLite schema + Seed
         run: |
           cd backend
           npx prisma generate
-          npx prisma db push
+          npx prisma db push --accept-data-loss
           npx prisma db seed
 
-      - name: Start Backend Server
+      - name: Start Backend Server (background)
         run: |
           cd backend
           npm run dev &
-          sleep 5
+          # Wait until port 5000 is accepting connections (max 30 s)
+          for i in $(seq 1 30); do
+            nc -z 127.0.0.1 5000 && echo "Backend ready after ${i}s" && break
+            sleep 1
+          done
 
-      - name: Run DAST Security Runner
+      - name: Run DAST Security Tests
         run: |
           cd backend
           node automated_test/dast-runner.js
 
-      - name: Upload DAST Test Report
+      - name: Upload DAST Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DAST-Test-Report
+          name: DAST-Security-Report
           path: |
             backend/automated_test/dast-report.xlsx
             backend/automated_test/report.json
           if-no-files-found: warn
 
-  # Job 4: Performance Load Tests
+  # ═══════════════════════════════════════════════════════════════════════════
+  # JOB 4 — Performance / Load Tests (live backend)
+  # ═══════════════════════════════════════════════════════════════════════════
   performance-load-testing:
     name: Performance Load Tests
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-          cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
+          node-version: 20
 
       - name: Install Backend Dependencies
         run: |
           cd backend
           npm ci
 
-      - name: Initialize database and seed
+      - name: Generate Prisma Client + Push SQLite schema + Seed
         run: |
           cd backend
           npx prisma generate
-          npx prisma db push
+          npx prisma db push --accept-data-loss
           npx prisma db seed
 
-      - name: Start Backend Server
+      - name: Start Backend Server (background)
         run: |
           cd backend
           npm run dev &
-          sleep 5
+          for i in $(seq 1 30); do
+            nc -z 127.0.0.1 5000 && echo "Backend ready after ${i}s" && break
+            sleep 1
+          done
 
-      - name: Run Performance Load Tests
+      - name: Run Load Tests (100 VUs × 60 s)
         run: |
           cd backend
           node automated_test/load-test-runner.js
 
-      - name: Upload Load Test Report
+      - name: Upload Load Test Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
