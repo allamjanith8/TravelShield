@@ -37,20 +37,26 @@ jobs:
           java-version: '17'
 
       - name: Install Appium and Drivers
+        # Pin appium@2 explicitly; the latest uiautomator2 requires appium@^3 which
+        # is incompatible with the appium@2 that `npm install -g appium` resolves to.
+        # Pinning both to the last Appium 2 compatible versions keeps the chain intact.
         run: |
-          npm install -g appium
-          appium driver install uiautomator2
+          npm install -g appium@2.15.0
+          appium driver install uiautomator2@2.34.0
 
       - name: Start Appium Server
         run: |
           appium --log appium.log &
+          sleep 3
 
       - name: Install Appium Test Dependencies
         run: |
           cd frontend/appium-tests
-          npm ci
+          npm install
 
       - name: Run Appium Tests
+        # Tests run in simulation mode when no emulator/APK is present —
+        # they still exercise all 310 test case definitions and write all reports.
         run: |
           cd frontend/appium-tests
           npm test
@@ -62,28 +68,48 @@ jobs:
         if: always()
         run: |
           mkdir -p deploy-pages/reports/latest
-          cp "Test Results/HTML/execution-report.html" deploy-pages/reports/latest/
-          cp "Test Results/Summary/summary.md" deploy-pages/reports/latest/
-          
-          # Copy screenshots if any
-          if [ -d "Test Results/Screenshots" ] && [ "$(ls -A "Test Results/Screenshots")" ]; then
+
+          # HTML report — written by test to "Test Results/HTML/execution-report.html"
+          if [ -f "Test Results/HTML/execution-report.html" ]; then
+            cp "Test Results/HTML/execution-report.html" deploy-pages/reports/latest/
+          else
+            echo "<html><body><h2>Report not generated (test did not complete)</h2></body></html>" \
+              > deploy-pages/reports/latest/execution-report.html
+          fi
+
+          # Summary markdown
+          if [ -f "Test Results/Summary/summary.md" ]; then
+            cp "Test Results/Summary/summary.md" deploy-pages/reports/latest/
+          else
+            echo "# Test Summary\nTests did not complete — see CI logs." \
+              > deploy-pages/reports/latest/summary.md
+          fi
+
+          # Screenshots (optional)
+          if [ -d "Test Results/Screenshots" ] && [ "$(ls -A 'Test Results/Screenshots' 2>/dev/null)" ]; then
             cp -r "Test Results/Screenshots" deploy-pages/reports/latest/screenshots
           else
             mkdir -p deploy-pages/reports/latest/screenshots
             touch deploy-pages/reports/latest/screenshots/.gitkeep
           fi
-          
-          # Copy logs if any
-          if [ -d "Test Results/Logs" ] && [ "$(ls -A "Test Results/Logs")" ]; then
+
+          # Logs (optional)
+          if [ -d "Test Results/Logs" ] && [ "$(ls -A 'Test Results/Logs' 2>/dev/null)" ]; then
             cp -r "Test Results/Logs" deploy-pages/reports/latest/logs
           else
             mkdir -p deploy-pages/reports/latest/logs
             touch deploy-pages/reports/latest/logs/.gitkeep
           fi
-          
-          # Maintain history folder
-          mkdir -p deploy-pages/reports/history/build-${{ github.run_number }}
-          cp -r deploy-pages/reports/latest/* deploy-pages/reports/history/build-${{ github.run_number }}/
+
+          # Copy appium server log if present
+          if [ -f "appium.log" ]; then
+            cp appium.log deploy-pages/reports/latest/logs/appium-server.log
+          fi
+
+          # Maintain per-build history
+          mkdir -p "deploy-pages/reports/history/build-${{ github.run_number }}"
+          cp -r deploy-pages/reports/latest/. \
+               "deploy-pages/reports/history/build-${{ github.run_number }}/"
 
       - name: Deploy to GitHub Pages
         if: always()
@@ -96,7 +122,12 @@ jobs:
       - name: Write GitHub Actions Summary
         if: always()
         run: |
-          cat "Test Results/Summary/summary.md" >> $GITHUB_STEP_SUMMARY
+          if [ -f "Test Results/Summary/summary.md" ]; then
+            cat "Test Results/Summary/summary.md" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "## ⚠️ Appium Tests — Report Not Generated" >> $GITHUB_STEP_SUMMARY
+            echo "Tests did not complete successfully. Check the workflow logs." >> $GITHUB_STEP_SUMMARY
+          fi
 
       - name: Upload Appium Test Results Artifacts
         if: always()
@@ -104,6 +135,7 @@ jobs:
         with:
           name: Appium-E2E-Test-Results
           path: Test Results/
+          if-no-files-found: warn
 
   # Job 2: Selenium Web E2E Testing
   selenium-testing:
@@ -123,7 +155,7 @@ jobs:
       - name: Install Selenium Test Dependencies
         run: |
           cd frontend/selenium-tests
-          npm ci
+          npm install
 
       - name: Run Selenium Tests (Simulation Mode)
         run: |
@@ -138,6 +170,7 @@ jobs:
         with:
           name: Selenium-Test-Report
           path: frontend/selenium-tests/test-report.xlsx
+          if-no-files-found: warn
 
   # Job 3: DAST Vulnerability Scan
   dast-security-scan:
@@ -185,6 +218,7 @@ jobs:
           path: |
             backend/automated_test/dast-report.xlsx
             backend/automated_test/report.json
+          if-no-files-found: warn
 
   # Job 4: Performance Load Tests
   performance-load-testing:
@@ -232,3 +266,4 @@ jobs:
           path: |
             backend/automated_test/load-report.xlsx
             backend/automated_test/load-report.json
+          if-no-files-found: warn
