@@ -8,7 +8,7 @@ import api, { dashboardApi } from '@/api/client';
 import { getSocket } from '@/api/socket';
 
 // Leaflet Imports
-import { MapContainer, TileLayer, Marker, useMap, Polyline, Circle, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, useMap, Polyline, Circle } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -171,7 +171,7 @@ export default function MapPage() {
   // Dynamic POI & Safe Zone States
   const [realPoints, setRealPoints] = useState<MockPoint[]>([]);
   const [safeZones, setSafeZones] = useState<any[]>([]);
-  const [loadingReal, setLoadingReal] = useState(false);
+
 
   const [showDrawer, setShowDrawer] = useState(true); // Default to showing service list
   const [heatmapActive, setHeatmapActive] = useState(true); // Glowing safety heatmap
@@ -278,7 +278,6 @@ export default function MapPage() {
     if (userLocation.lat === defaultCenter.lat && userLocation.lng === defaultCenter.lng) return;
 
     let isMounted = true;
-    setLoadingReal(true);
 
     const loadData = async () => {
       const lat = userLocation.lat;
@@ -401,8 +400,6 @@ out center;`;
       } catch (err) {
         console.error('Overpass API error:', err);
         // Fallback: leave realPoints empty so getMockPoints() kicks in
-      } finally {
-        if (isMounted) setLoadingReal(false);
       }
     };
 

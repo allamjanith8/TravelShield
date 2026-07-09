@@ -7,3 +7,13 @@ venv/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Databases
+backend/prisma/dev.db
+backend/prisma/dev.db-journal
+
+# Automated Test Reports
+*.xlsx
+*report.json
+backend/automated_test/report.json
+

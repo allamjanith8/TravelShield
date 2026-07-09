@@ -50,5 +50,8 @@
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "devDependencies": {
+    "exceljs": "^4.4.0"
   }
 }

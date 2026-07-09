@@ -31,7 +31,7 @@ function BackButtonHandler() {
   const location = useLocation();
 
   useEffect(() => {
-    const listener = CapacitorApp.addListener('backButton', (ev) => {
+    const listener = CapacitorApp.addListener('backButton', (_ev) => {
       if (location.pathname === '/dashboard' || location.pathname === '/login' || location.pathname === '/') {
         CapacitorApp.exitApp();
       } else {

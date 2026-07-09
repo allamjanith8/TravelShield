@@ -1,0 +1,9 @@
+{
+  "baseUrl": "http://localhost:5000",
+  "user": "__PLACEHOLDER_USER_TOKEN__",
+  "admin": "__PLACEHOLDER_ADMIN_TOKEN__",
+  "credentials": {
+    "user": { "email": "alex@travelshield.ai", "password": "User@123456" },
+    "admin": { "email": "admin@travelshield.ai", "password": "Admin@123456" }
+  }
+}

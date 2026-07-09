@@ -155,8 +155,6 @@ export default function TravelAiPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [safetyScore, setSafetyScore] = useState<number | null>(null);
-  const [routeInfo, setRouteInfo] = useState<string>('');
-  const [emergencyInfo, setEmergencyInfo] = useState<string>('');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [overviewSent, setOverviewSent] = useState(false);
@@ -256,7 +254,6 @@ export default function TravelAiPage() {
   const fetchRoutePlaceholder = async (destination: string): Promise<string> => {
     // Simple mocked route: current location → destination
     const route = `Route from your current location to ${destination}:\n1. Head north for 2 km.\n2. Turn right onto Main St.\n3. Arrive at ${destination}.`;
-    setRouteInfo(route);
     return route;
   };
 
@@ -267,7 +264,6 @@ export default function TravelAiPage() {
       setSafetyScore(score);
       const area = locationLabel || 'your area';
       const hour = new Date().getHours();
-      const timeOfDay = hour >= 5 && hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : hour < 21 ? 'evening' : 'night';
       
       let tips = '';
       if (hour >= 20 || hour < 6) {
@@ -310,7 +306,6 @@ export default function TravelAiPage() {
         { role: 'user', parts: [{ text: emergencyPrompt }] },
       ];
       const aiContent = await callGemini(GEMINI_KEY, contents, 2000);
-      setEmergencyInfo(aiContent);
       setMessages((prev) => [...prev, { role: 'assistant', content: aiContent, timestamp: new Date() }]);
     } catch (err) {
       console.error('Emergency response error:', err);

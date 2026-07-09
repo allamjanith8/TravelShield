@@ -1,0 +1,13 @@
+{
+  "name": "travelshield-appium-tests",
+  "version": "1.0.0",
+  "description": "E2E testing with Appium and detailed Excel reporting for TravelShield Android App",
+  "main": "tests/appium-test.js",
+  "scripts": {
+    "test": "node tests/appium-test.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "webdriverio": "^8.32.4"
+  }
+}

@@ -1,10 +1,59 @@
-import { PrismaClient, Role, AlertType, AlertSeverity, TravelEventType } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+const Role = {
+  USER: 'USER',
+  ADMIN: 'ADMIN',
+} as const;
+
+const AlertType = {
+  CROWD: 'CROWD',
+  WEATHER: 'WEATHER',
+  SAFE_ZONE: 'SAFE_ZONE',
+  EMERGENCY: 'EMERGENCY',
+  SYSTEM: 'SYSTEM',
+} as const;
+
+const AlertSeverity = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+  CRITICAL: 'CRITICAL',
+} as const;
+
+const TravelEventType = {
+  SAFE_ZONE_ENTER: 'SAFE_ZONE_ENTER',
+  ROUTE_REROUTE: 'ROUTE_REROUTE',
+  CHECK_IN: 'CHECK_IN',
+  CHECK_OUT: 'CHECK_OUT',
+  ALERT: 'ALERT',
+  SOS: 'SOS',
+} as const;
+
 async function main() {
   console.log('Seeding TravelShield database...');
+
+  // Clean database
+  await prisma.activityLog.deleteMany();
+  await prisma.chatMessage.deleteMany();
+  await prisma.safetyScore.deleteMany();
+  await prisma.travelHistory.deleteMany();
+  await prisma.emergencyContact.deleteMany();
+  await prisma.emergencyEvent.deleteMany();
+  await prisma.alert.deleteMany();
+  await prisma.place.deleteMany();
+  await prisma.pointOfInterest.deleteMany();
+  await prisma.safeZone.deleteMany();
+  await prisma.deviceToken.deleteMany();
+  await prisma.trackingSession.deleteMany();
+  await prisma.userPreferences.deleteMany();
+  await prisma.emailVerificationToken.deleteMany();
+  await prisma.passwordResetToken.deleteMany();
+  await prisma.refreshToken.deleteMany();
+  await prisma.userProfile.deleteMany();
+  await prisma.user.deleteMany();
 
   const adminPassword = await bcrypt.hash('Admin@123456', 12);
   const userPassword = await bcrypt.hash('User@123456', 12);
@@ -70,7 +119,6 @@ async function main() {
       { userId: alex.id, name: 'Sarah Traveler', relationship: 'Sister', phone: '+1 234 567 8900', isPrimary: true },
       { userId: alex.id, name: 'US Embassy', relationship: 'Consulate', phone: '+65 6476 9100', autoAlert: true },
     ],
-    skipDuplicates: true,
   });
 
   await prisma.safeZone.createMany({
@@ -79,7 +127,6 @@ async function main() {
       { name: 'Orchard Road Zone', latitude: 1.3048, longitude: 103.8318, radiusM: 600, safetyScore: 72, sector: 'Sector 2', city: 'Singapore' },
       { name: 'Chinatown Heritage', latitude: 1.2834, longitude: 103.8443, radiusM: 500, safetyScore: 88, sector: 'Sector 3', city: 'Singapore' },
     ],
-    skipDuplicates: true,
   });
 
   await prisma.pointOfInterest.createMany({
@@ -87,7 +134,6 @@ async function main() {
       { name: 'Police Station', type: 'police', latitude: 1.2850, longitude: 103.8620, description: 'Nearest police station' },
       { name: 'General Hospital', type: 'hospital', latitude: 1.2789, longitude: 103.8540, description: 'Emergency medical services' },
     ],
-    skipDuplicates: true,
   });
 
   await prisma.place.createMany({
@@ -96,7 +142,6 @@ async function main() {
       { name: 'Marina Bay Shoppes', category: 'Shopping', latitude: 1.2839, longitude: 103.8591, rating: 4.5, safetyScore: 97, distanceKm: 0.4, badge: 'Safe Zone' },
       { name: 'Gardens by the Bay', category: 'Tourist Spot', latitude: 1.2816, longitude: 103.8636, rating: 4.8, safetyScore: 95, distanceKm: 1.2, badge: 'Top Rated' },
     ],
-    skipDuplicates: true,
   });
 
   await prisma.alert.createMany({
@@ -106,7 +151,6 @@ async function main() {
       { userId: alex.id, title: 'Safe Zone Updated', message: 'New safe zone established near Marina Bay Sands.', type: AlertType.SAFE_ZONE, severity: AlertSeverity.LOW, location: 'Marina Bay Sands', isRead: true },
       { userId: alex.id, title: 'Moderate Crowd Ahead', message: 'Orchard Road (1.2km away)', type: AlertType.CROWD, severity: AlertSeverity.MEDIUM, location: 'Orchard Road', isRead: false },
     ],
-    skipDuplicates: true,
   });
 
   await prisma.travelHistory.createMany({
@@ -115,7 +159,6 @@ async function main() {
       { userId: alex.id, eventType: TravelEventType.ROUTE_REROUTE, title: 'AI Route Reroute', location: 'Orchard Road', createdAt: new Date(Date.now() - 4 * 60 * 60 * 1000) },
       { userId: alex.id, eventType: TravelEventType.CHECK_OUT, title: 'Hotel Check-out', location: 'Grand Hyatt', createdAt: new Date(Date.now() - 8 * 60 * 60 * 1000) },
     ],
-    skipDuplicates: true,
   });
 
   await prisma.safetyScore.create({
